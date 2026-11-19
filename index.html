@@ -480,6 +480,7 @@ tr:hover td{background:#1c2030;}
           <input type="checkbox" id="e-redoublant"> Redoublant(e)
         </label>
       </div>
+      <div class="fg" style="max-width:120px"><label>Classes redoublées</label><input id="e-redclasses" placeholder="Ex: 4è 3è"/></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-gold" onclick="ajouterEleve()">+ Ajouter</button>
@@ -712,12 +713,13 @@ tr:hover td{background:#1c2030;}
   <div class="modal">
     <h3>📤 Import de la liste des élèves</h3>
     <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px;">
-      Une ligne par élève, dans la classe actuellement sélectionnée : <code style="color:var(--gold2)">Matricule NOM Prénom(s) Sexe DDN</code><br>
-      Le <b>matricule</b> est reconnu automatiquement (mot contenant un chiffre) ; s'il manque, un numéro E000x est attribué. Le premier mot restant est le nom ; tout ce qui suit jusqu'au sexe (M/F) forme le(s) prénom(s). La date est reconnue où qu'elle soit.<br>
-      Réimporter une liste avec matricules <b>corrige</b> les élèves déjà présents (sans perdre leurs notes) ; tu peux aussi coller directement des colonnes depuis Excel.<br>
-      Exemple : <code style="color:var(--gold2)">19456789K TONI Richard Lawabarkanè M 12/05/2013</code>
+      Une ligne par élève, dans la classe actuellement sélectionnée :<br>
+      <code style="color:var(--gold2)">Matricule NOM Prénom(s) Sexe DDN à Lieu | Classes redoublées</code><br>
+      Le matricule est reconnu automatiquement (s'il manque, E000x est attribué). Le lieu (après « à ») et les classes redoublées (après « | », ou « Néant ») sont facultatifs. L'élève est marqué <b>redoublant(e)</b> si la classe actuelle figure dans ses classes redoublées (ex. « 4è 3è » en 3ème).<br>
+      Réimporter une liste corrige les élèves déjà présents sans perdre leurs notes.<br>
+      Exemple : <code style="color:var(--gold2)">001 BALIMA Boukari M 07/06/2009 à Tamiela | 4è 3è</code>
     </p>
-    <textarea id="import-txt" style="height:180px;resize:vertical;" placeholder="19456789K KONE Amadou M 03/11/2012&#10;20123456B OUEDRAOGO Marie F 15/07/2013&#10;..."></textarea>
+    <textarea id="import-txt" style="height:180px;resize:vertical;" placeholder="001 BALIMA Boukari M 07/06/2009 à Tamiela | 4è 3è&#10;115 ILBOUDO Serge M 05/10/2010 à Bakata | Néant&#10;..."></textarea>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button class="btn btn-gold" onclick="importerEleves()">✔ Importer</button>
       <button class="btn btn-ghost" onclick="document.getElementById('ov-import').classList.remove('on')">Annuler</button>
@@ -1159,8 +1161,8 @@ function ajouterEleve(){
   if(!nom||!prenom){showAl('al-eleves','Nom et prénom requis.','aERR');return;}
   const matricule=q('e-matricule').value.trim()||nextMatricule();
   if(DB.eleves.find(e=>e.matricule===matricule)){showAl('al-eleves','Matricule déjà existant.','aERR');return;}
-  DB.eleves.push({matricule,nom,prenom,sexe:q('e-sexe').value,ddn:q('e-ddn').value,lieuNaissance:q('e-lieu').value.trim(),redoublant:q('e-redoublant').checked,abandon:false,classeId});
-  q('e-nom').value='';q('e-prenom').value='';q('e-ddn').value='';q('e-lieu').value='';q('e-redoublant').checked=false;q('e-matricule').value='';
+  DB.eleves.push({matricule,nom,prenom,sexe:q('e-sexe').value,ddn:q('e-ddn').value,lieuNaissance:q('e-lieu').value.trim(),redoublant:q('e-redoublant').checked||estRedoublantDeLaClasse((DB.classes.find(c=>c.id===classeId)||{}).nom,q('e-redclasses').value.trim()),classesRedoublees:q('e-redclasses').value.trim(),abandon:false,classeId});
+  q('e-nom').value='';q('e-prenom').value='';q('e-ddn').value='';q('e-lieu').value='';q('e-redoublant').checked=false;q('e-redclasses').value='';q('e-matricule').value='';
   renderEleves();
 }
 function normaliserDate(t){
@@ -1175,7 +1177,15 @@ function normaliserDate(t){
    - la date est reconnue où qu'elle soit (jj/mm/aaaa, jj-mm-aaaa, aaaa-mm-jj)
    - séparateurs acceptés : espaces, tabulations (copier-coller Excel), point-virgule, virgule */
 function parseLigneEleve(l){
-  const tokens=l.replace(/[\t;|]+/g,' ').replace(/\s*,\s*/g,' ').trim().split(/\s+/).filter(Boolean);
+  // 1) partie "| classes redoublées" (facultative) : ex.  | 4è 3è   ou   | Néant
+  let redTxt='';
+  const ip=l.indexOf('|');
+  if(ip>-1){ redTxt=l.slice(ip+1).trim(); l=l.slice(0,ip); }
+  // 2) partie "à Lieu de naissance" (facultative) : ex.  12/05/2013 à Bakata
+  let lieu='';
+  const im=l.search(/\sà\s/i);
+  if(im>-1){ lieu=l.slice(im).replace(/^\s*à\s*/i,'').trim(); l=l.slice(0,im); }
+  const tokens=l.replace(/[\t;]+/g,' ').replace(/\s*,\s*/g,' ').trim().split(/\s+/).filter(Boolean);
   if(tokens.length<2)return null;
   let matricule='',ddn='';
   const reste=[];
@@ -1199,7 +1209,16 @@ function parseLigneEleve(l){
     sexe='M';
   }
   if(!prenom)return null;
-  return {matricule,nom,prenom,sexe,ddn,sexeConnu};
+  // classes redoublées : "Néant" ou vide = aucune
+  const classesRed=/^(néant|neant|non|aucune|-)?$/i.test(redTxt)?'':redTxt.replace(/\s+/g,' ');
+  return {matricule,nom,prenom,sexe,ddn,sexeConnu,lieu,classesRed};
+}
+/* Vrai si la classe courante (ex. « 3ème ») figure parmi les classes redoublées (ex. « 4è 3è ») */
+function estRedoublantDeLaClasse(classeNom,classesRed){
+  if(!classesRed) return false;
+  const c=(classeNom||'').match(/^\s*(\d)/);
+  if(!c) return true; // nom de classe sans chiffre : toute mention de redoublement compte
+  return new RegExp('(^|[^\\d])'+c[1]+'\\s*(è|e|é|ème|eme)','i').test(classesRed);
 }
 function cleNom(x){ return (x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase(); }
 /* Change le matricule d'un élève en conservant tout son historique (notes, absences, sanctions, paiements) */
@@ -1218,7 +1237,8 @@ function importerEleves(){
   const classeId=classeCourante();
   if(!classeId){showAl('al-import','Sélectionnez une classe avant d\'importer.','aERR');return;}
   const txt=q('import-txt').value;
-  let ajoutes=0,maj=0,corriges=0,auto=0,ignores=0,sansSexe=0;
+  const nomClasse=(DB.classes.find(c=>c.id===classeId)||{}).nom||'';
+  let nbRed=0,ajoutes=0,maj=0,corriges=0,auto=0,ignores=0,sansSexe=0;
   const problemes=[];
   txt.split('\n').forEach(l=>{
     l=l.trim();if(!l)return;
@@ -1243,16 +1263,20 @@ function importerEleves(){
       ex.nom=p.nom; ex.prenom=p.prenom;
       if(p.sexeConnu) ex.sexe=p.sexe;
       if(p.ddn) ex.ddn=p.ddn;
+      if(p.lieu) ex.lieuNaissance=p.lieu;
+      if(p.classesRed){ ex.classesRedoublees=p.classesRed; ex.redoublant=estRedoublantDeLaClasse(nomClasse,p.classesRed); }
       maj++;
       return;
     }
     let mat=p.matricule;
     if(!mat){ mat=nextMatricule(); auto++; }
-    DB.eleves.push({matricule:mat,nom:p.nom,prenom:p.prenom,sexe:p.sexe,ddn:p.ddn,lieuNaissance:'',redoublant:false,abandon:false,classeId});
+    DB.eleves.push({matricule:mat,nom:p.nom,prenom:p.prenom,sexe:p.sexe,ddn:p.ddn,lieuNaissance:p.lieu||'',redoublant:estRedoublantDeLaClasse(nomClasse,p.classesRed),classesRedoublees:p.classesRed||'',abandon:false,classeId});
+    if(estRedoublantDeLaClasse(nomClasse,p.classesRed)) nbRed++;
     ajoutes++;
   });
   let msg=`✔ ${ajoutes} ajouté(s)`;
   if(maj) msg+=` · ${maj} mis à jour`;
+  if(nbRed) msg+=` · ${nbRed} redoublant(s) de cette classe`;
   if(corriges) msg+=` · ${corriges} matricule(s) corrigé(s)`;
   if(auto) msg+=` · ${auto} sans matricule (E000x attribué)`;
   if(ignores) msg+=` · ${ignores} ignoré(s)`;
@@ -1282,6 +1306,10 @@ function toggleAbandon(matricule){
   e.abandon=!e.abandon;
   renderEleves();
 }
+function toggleRedoublant(matricule){
+  const e=DB.eleves.find(x=>x.matricule===matricule); if(!e)return;
+  e.redoublant=!e.redoublant; renderEleves();
+}
 function renderEleves(){
   const classeId=classeCourante();
   const liste=DB.eleves.filter(e=>e.classeId===classeId);
@@ -1305,7 +1333,10 @@ function renderEleves(){
         <input type="file" accept="image/*" id="photo-input-${e.matricule}" style="display:none" onchange="changerPhotoEleve('${e.matricule}',this)">
       </td>
       <td class="rang">${e.matricule}</td>
-      <td><strong>${e.nom}</strong> ${e.prenom}${e.abandon?' <span class="tag" style="color:#f07080">ABANDON</span>':''}</td>
+      <td><strong>${e.nom}</strong> ${e.prenom}${e.abandon?' <span class="tag" style="color:#f07080">ABANDON</span>':''}
+        <span class="tag" style="cursor:pointer;${e.redoublant?'color:#f0c050':'opacity:0.35'}" title="Cliquer pour changer" onclick="toggleRedoublant('${e.matricule}')">${e.redoublant?'🔁 REDOUBLANT(E)':'↻ non redoublant'}</span>
+        ${e.classesRedoublees?`<br><small style="color:var(--muted)">Redoublé : ${e.classesRedoublees}</small>`:''}
+        ${e.lieuNaissance?`<br><small style="color:var(--muted)">Né(e) à ${e.lieuNaissance}</small>`:''}</td>
       <td>${e.sexe==='M'?'♂ M':'♀ F'}</td>
       <td style="font-size:0.78rem;color:var(--muted)">${e.ddn||'—'}</td>
       <td style="min-width:120px">
@@ -1429,8 +1460,8 @@ function exporterElevesCSV(){
   const cl=DB.classes.find(c=>c.id===classeId)||{};
   const eleves=DB.eleves.filter(e=>e.classeId===classeId);
   if(!eleves.length){ showAl('al-eleves','Aucun élève à exporter.','aERR'); return; }
-  const rows=[['Matricule','Nom','Prénom(s)','Sexe','Date de naissance','Classe']];
-  eleves.forEach(e=>rows.push([e.matricule,e.nom,e.prenom,e.sexe,e.ddn||'',cl.nom||'']));
+  const rows=[['Matricule','Nom','Prénom(s)','Sexe','Date de naissance','Lieu de naissance','Classe','Redoublant(e)','Classes redoublées']];
+  eleves.forEach(e=>rows.push([e.matricule,e.nom,e.prenom,e.sexe,e.ddn||'',e.lieuNaissance||'',cl.nom||'',e.redoublant?'Oui':'Non',e.classesRedoublees||'']));
   downloadCSV('Eleves_'+(cl.nom||classeId)+'.csv',toCSV(rows));
 }
 function exporterNotesCSV(){
@@ -2635,7 +2666,7 @@ function resyncUI(){
   if(!DB.config.province) DB.config.province='Ziro';
   if(!DB.config.tableauHonneur) DB.config.tableauHonneur=5;
   DB.classes.forEach(c=>{ if(!DB.affectations[c.id]) DB.affectations[c.id]={}; if(c.fraisAnnuel===undefined) c.fraisAnnuel=0; });
-  DB.eleves.forEach(e=>{ if(e.lieuNaissance===undefined) e.lieuNaissance=''; if(e.redoublant===undefined) e.redoublant=false; if(e.abandon===undefined) e.abandon=false; });
+  DB.eleves.forEach(e=>{ if(e.lieuNaissance===undefined) e.lieuNaissance=''; if(e.redoublant===undefined) e.redoublant=false; if(e.classesRedoublees===undefined) e.classesRedoublees=''; if(e.abandon===undefined) e.abandon=false; });
   appliquerConfig();
   appliquerConfigHeader();
   renderMatieres();
