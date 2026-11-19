@@ -100,6 +100,7 @@ tr:hover td{background:#1c2030;}
 .alert{padding:10px 14px;border-radius:4px;font-size:0.8rem;margin-bottom:12px;font-family:'JetBrains Mono',monospace;}
 .aOK{background:#0d3320;color:#5fe09a;border-left:3px solid #5fe09a;}
 .aERR{background:#2e0810;color:#f07080;border-left:3px solid #f07080;}
+.aWARN{background:#33270a;color:#f0c050;border-left:3px solid #f0c050;}
 .aINF{background:#0d1f45;color:#7ab0f5;border-left:3px solid #7ab0f5;}
 .empty{text-align:center;padding:40px 20px;color:var(--muted);}
 .empty .eico{font-size:3rem;display:block;margin-bottom:12px;}
@@ -711,11 +712,12 @@ tr:hover td{background:#1c2030;}
   <div class="modal">
     <h3>📤 Import de la liste des élèves</h3>
     <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px;">
-      Une ligne par élève, dans la classe actuellement sélectionnée : <code style="color:var(--gold2)">NOM Prénom(s) Sexe DDN</code><br>
-      Le premier mot est toujours le nom de famille ; tout ce qui suit jusqu'au sexe (M/F) est pris comme prénom(s), même s'il y en a plusieurs.<br>
-      Exemple : <code style="color:var(--gold2)">TONI Richard Lawabarkanè M 12/05/2013</code>
+      Une ligne par élève, dans la classe actuellement sélectionnée : <code style="color:var(--gold2)">Matricule NOM Prénom(s) Sexe DDN</code><br>
+      Le <b>matricule</b> est reconnu automatiquement (mot contenant un chiffre) ; s'il manque, un numéro E000x est attribué. Le premier mot restant est le nom ; tout ce qui suit jusqu'au sexe (M/F) forme le(s) prénom(s). La date est reconnue où qu'elle soit.<br>
+      Réimporter une liste avec matricules <b>corrige</b> les élèves déjà présents (sans perdre leurs notes) ; tu peux aussi coller directement des colonnes depuis Excel.<br>
+      Exemple : <code style="color:var(--gold2)">19456789K TONI Richard Lawabarkanè M 12/05/2013</code>
     </p>
-    <textarea id="import-txt" style="height:180px;resize:vertical;" placeholder="KONE Amadou M 03/11/2012&#10;OUEDRAOGO Marie F 15/07/2013&#10;..."></textarea>
+    <textarea id="import-txt" style="height:180px;resize:vertical;" placeholder="19456789K KONE Amadou M 03/11/2012&#10;20123456B OUEDRAOGO Marie F 15/07/2013&#10;..."></textarea>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button class="btn btn-gold" onclick="importerEleves()">✔ Importer</button>
       <button class="btn btn-ghost" onclick="document.getElementById('ov-import').classList.remove('on')">Annuler</button>
@@ -1145,9 +1147,9 @@ function nomProfPour(classeId,matNom){
 ════════════════════════════════ */
 function classeCourante(){ return q('sel-classe-eleves').value; }
 function nextMatricule(){
-  if(!DB.eleves.length)return'E0001';
-  const nums=DB.eleves.map(e=>parseInt(e.matricule.replace(/\D/g,''))||0);
-  return 'E'+String(Math.max(...nums)+1).padStart(4,'0');
+  // Ne compte que les matricules automatiques (E0001, E0002…) : les vrais matricules (ex. 12345678A) sont ignorés
+  const nums=DB.eleves.map(e=>/^E\d{1,5}$/i.test(e.matricule)?parseInt(e.matricule.slice(1)):0);
+  return 'E'+String((nums.length?Math.max(...nums):0)+1).padStart(4,'0');
 }
 function ajouterEleve(){
   const classeId=classeCourante();
@@ -1161,42 +1163,104 @@ function ajouterEleve(){
   q('e-nom').value='';q('e-prenom').value='';q('e-ddn').value='';q('e-lieu').value='';q('e-redoublant').checked=false;q('e-matricule').value='';
   renderEleves();
 }
+function normaliserDate(t){
+  let m=t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if(m){ let an=m[3]; if(an.length===2) an=(parseInt(an)<=30?'20':'19')+an; return m[1].padStart(2,'0')+'/'+m[2].padStart(2,'0')+'/'+an; }
+  m=t.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
+  if(m) return m[3].padStart(2,'0')+'/'+m[2].padStart(2,'0')+'/'+m[1];
+  return null;
+}
+/* Ligne reconnue : [MATRICULE] NOM Prénom(s) Sexe DDN
+   - le matricule est le mot contenant un chiffre (au début ou à la fin de la ligne)
+   - la date est reconnue où qu'elle soit (jj/mm/aaaa, jj-mm-aaaa, aaaa-mm-jj)
+   - séparateurs acceptés : espaces, tabulations (copier-coller Excel), point-virgule, virgule */
 function parseLigneEleve(l){
-  const tokens=l.trim().split(/\s+/);
+  const tokens=l.replace(/[\t;|]+/g,' ').replace(/\s*,\s*/g,' ').trim().split(/\s+/).filter(Boolean);
   if(tokens.length<2)return null;
-  const nom=tokens[0].toUpperCase();
+  let matricule='',ddn='';
+  const reste=[];
+  tokens.forEach(t=>{
+    const d=normaliserDate(t);
+    if(d&&!ddn){ ddn=d; return; }
+    if(!matricule&&/\d/.test(t)){ matricule=t.toUpperCase(); return; }
+    reste.push(t);
+  });
+  if(reste.length<2)return null;
+  const estSexe=t=>/^(M|F|G|H|MASCULIN|FEMININ|FÉMININ)$/i.test(t);
   let sexeIdx=-1;
-  for(let i=1;i<tokens.length;i++){ if(/^[MF]$/i.test(tokens[i])){ sexeIdx=i; break; } }
-  let prenom,sexe,ddn;
-  if(sexeIdx>-1){
-    prenom=tokens.slice(1,sexeIdx).join(' ');
-    sexe=tokens[sexeIdx].toUpperCase();
-    ddn=tokens.slice(sexeIdx+1).join(' ');
+  for(let i=reste.length-1;i>=1;i--){ if(estSexe(reste[i])){ sexeIdx=i; break; } }
+  const nom=reste[0].toUpperCase();
+  let prenom,sexe,sexeConnu=sexeIdx>-1;
+  if(sexeConnu){
+    prenom=reste.slice(1,sexeIdx).join(' ');
+    sexe=/^F/i.test(reste[sexeIdx])?'F':'M';
   }else{
-    const last=tokens[tokens.length-1];
-    const estDate=/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(last);
-    if(estDate&&tokens.length>2){ prenom=tokens.slice(1,-1).join(' '); ddn=last; }
-    else{ prenom=tokens.slice(1).join(' '); ddn=''; }
+    prenom=reste.slice(1).join(' ');
     sexe='M';
   }
   if(!prenom)return null;
-  return {nom,prenom,sexe,ddn};
+  return {matricule,nom,prenom,sexe,ddn,sexeConnu};
+}
+function cleNom(x){ return (x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase(); }
+/* Change le matricule d'un élève en conservant tout son historique (notes, absences, sanctions, paiements) */
+function renommerMatricule(ancien,nouveau){
+  const e=DB.eleves.find(x=>x.matricule===ancien); if(!e)return;
+  e.matricule=nouveau;
+  Object.keys(DB.notes||{}).forEach(cid=>{
+    ['T1','T2','T3'].forEach(t=>{
+      const tr=(DB.notes[cid]||{})[t];
+      if(tr&&tr[ancien]!==undefined){ tr[nouveau]=tr[ancien]; delete tr[ancien]; }
+    });
+  });
+  [DB.penalites,DB.absences,DB.paiements].forEach(arr=>(arr||[]).forEach(x=>{ if(x.matricule===ancien) x.matricule=nouveau; }));
 }
 function importerEleves(){
   const classeId=classeCourante();
   if(!classeId){showAl('al-import','Sélectionnez une classe avant d\'importer.','aERR');return;}
   const txt=q('import-txt').value;
-  let nb=0;
+  let ajoutes=0,maj=0,corriges=0,auto=0,ignores=0,sansSexe=0;
+  const problemes=[];
   txt.split('\n').forEach(l=>{
     l=l.trim();if(!l)return;
     const p=parseLigneEleve(l);
-    if(!p)return;
-    DB.eleves.push({matricule:nextMatricule(),nom:p.nom,prenom:p.prenom,sexe:p.sexe,ddn:p.ddn,lieuNaissance:'',redoublant:false,abandon:false,classeId});
-    nb++;
+    if(!p){ ignores++; problemes.push('Ligne illisible : '+l); return; }
+    if(!p.sexeConnu) sansSexe++;
+    const dansClasse=DB.eleves.filter(e=>e.classeId===classeId);
+    let ex=null;
+    if(p.matricule){
+      ex=DB.eleves.find(e=>String(e.matricule).toUpperCase()===p.matricule);
+      if(ex&&ex.classeId!==classeId){ ignores++; problemes.push(p.matricule+' existe déjà dans une autre classe'); return; }
+    }
+    if(!ex){
+      // élève déjà présent (même nom, prénom(s) et date de naissance) → on le retrouve au lieu de le dupliquer
+      ex=dansClasse.find(e=>cleNom(e.nom)===cleNom(p.nom)&&cleNom(e.prenom)===cleNom(p.prenom)&&(!p.ddn||!e.ddn||e.ddn===p.ddn));
+    }
+    if(ex){
+      if(p.matricule&&ex.matricule.toUpperCase()!==p.matricule){
+        if(DB.eleves.some(e=>e!==ex&&String(e.matricule).toUpperCase()===p.matricule)){ ignores++; problemes.push(p.matricule+' déjà utilisé par un autre élève'); return; }
+        renommerMatricule(ex.matricule,p.matricule); corriges++;
+      }else if(!p.matricule){ ignores++; return; } // doublon exact sans nouveauté
+      ex.nom=p.nom; ex.prenom=p.prenom;
+      if(p.sexeConnu) ex.sexe=p.sexe;
+      if(p.ddn) ex.ddn=p.ddn;
+      maj++;
+      return;
+    }
+    let mat=p.matricule;
+    if(!mat){ mat=nextMatricule(); auto++; }
+    DB.eleves.push({matricule:mat,nom:p.nom,prenom:p.prenom,sexe:p.sexe,ddn:p.ddn,lieuNaissance:'',redoublant:false,abandon:false,classeId});
+    ajoutes++;
   });
-  showAl('al-import',`✔ ${nb} élève(s) importé(s).`,'aOK');
+  let msg=`✔ ${ajoutes} ajouté(s)`;
+  if(maj) msg+=` · ${maj} mis à jour`;
+  if(corriges) msg+=` · ${corriges} matricule(s) corrigé(s)`;
+  if(auto) msg+=` · ${auto} sans matricule (E000x attribué)`;
+  if(ignores) msg+=` · ${ignores} ignoré(s)`;
+  if(sansSexe) msg+=` · ⚠ ${sansSexe} sans sexe (M par défaut)`;
+  if(problemes.length) msg+='<br><small>'+problemes.slice(0,5).join('<br>')+(problemes.length>5?'<br>…':'')+'</small>';
+  showAl('al-import',msg,(problemes.length||auto)?'aWARN':'aOK');
   renderEleves();
-  setTimeout(()=>document.getElementById('ov-import').classList.remove('on'),1500);
+  if(!problemes.length) setTimeout(()=>document.getElementById('ov-import').classList.remove('on'),2500);
 }
 function supprimerEleve(matricule){
   if(!confirm('Supprimer cet élève ?'))return;
