@@ -383,11 +383,12 @@ tr:hover td{background:#1c2030;}
 
   <div class="card">
     <div class="card-head">Matières (communes à toutes les classes)</div>
-    <p style="font-size:0.78rem;color:var(--muted);">L'ordre du tableau ci-dessous est celui utilisé sur le bulletin. Dès que la liste officielle définitive sera importée, ajustez librement.</p>
+    <p style="font-size:0.78rem;color:var(--muted);">Modifiez directement le nom, le groupe, le coefficient et la note maximale dans le tableau. L'ordre (▲▼) est celui utilisé sur le bulletin. Renommer une matière conserve toutes les notes et affectations.</p>
     <div class="tw">
       <table id="tab-matieres">
-        <thead><tr><th>#</th><th>Matière</th><th>Groupe</th><th>Coeff.</th><th>Note / …</th><th>Suppr.</th></tr></thead>
+        <thead><tr><th>#</th><th>Matière</th><th>Groupe</th><th>Coeff.</th><th>Note / …</th><th>Ordre</th><th>Suppr.</th></tr></thead>
         <tbody id="tb-matieres"></tbody>
+        <tfoot id="tf-matieres"></tfoot>
       </table>
     </div>
     <hr class="sep">
@@ -435,6 +436,7 @@ tr:hover td{background:#1c2030;}
     <div class="row">
       <div class="fg"><label>Nom du professeur</label><input id="pr-nom" placeholder="Ex: M. OUATTARA"/></div>
       <div class="fg"><label>E-mail (pour sa connexion)</label><input type="text" id="pr-email" placeholder="prof@cegdekou.bf"/></div>
+      <div class="fg"><label>Téléphone (optionnel)</label><input type="text" id="pr-tel" placeholder="Ex: 70 00 00 00"/></div>
       <div class="fg" style="display:flex;align-items:flex-end;"><button class="btn btn-gold" onclick="ajouterProfesseur()">+ Ajouter</button></div>
     </div>
     <div class="alert aINF" style="font-size:0.78rem;">Le professeur pourra créer lui-même son mot de passe depuis l'écran de connexion, avec cet e-mail exactement.</div>
@@ -443,7 +445,7 @@ tr:hover td{background:#1c2030;}
   <div class="card">
     <div class="card-head">Liste des professeurs</div>
     <div class="tw"><table>
-      <thead><tr><th>Nom</th><th>E-mail</th><th>Matières enseignées</th><th>Suppr.</th></tr></thead>
+      <thead><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Matières enseignées</th><th>Suppr.</th></tr></thead>
       <tbody id="tb-profs"></tbody>
     </table></div>
   </div>
@@ -963,16 +965,85 @@ function supprimerMatiere(i){
 }
 function renderMatieres(){
   renderBlocs();
-  const tb=q('tb-matieres');
-  if(!DB.matieres.length){tb.innerHTML='<tr><td colspan="6" class="empty" style="padding:20px">Aucune matière.</td></tr>';return;}
+  const tb=q('tb-matieres'), tf=q('tf-matieres');
+  if(!DB.matieres.length){tb.innerHTML='<tr><td colspan="7" class="empty" style="padding:20px">Aucune matière.</td></tr>'; if(tf)tf.innerHTML=''; return;}
+  const esc=v=>String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   tb.innerHTML=DB.matieres.map((m,i)=>`
-    <tr><td class="rang">${i+1}</td><td><strong>${m.nom}</strong></td>
+    <tr><td class="rang">${i+1}</td>
+    <td><input type="text" value="${esc(m.nom)}" style="min-width:130px;font-weight:700" onchange="renommerMatiere(${i},this.value)"></td>
     <td><select onchange="majBlocMatiere(${i},this.value)">
       <option value="" ${!m.bloc?'selected':''}>Non classé</option>
-      ${DB.blocs.map(b=>`<option value="${b}" ${m.bloc===b?'selected':''}>${b}</option>`).join('')}
+      ${DB.blocs.map(b=>`<option value="${esc(b)}" ${m.bloc===b?'selected':''}>${b}</option>`).join('')}
     </select></td>
-    <td><span class="tag">×${m.coef}</span></td><td><span class="tag">${m.sur}</span></td>
+    <td><input type="number" min="1" max="20" step="1" value="${m.coef}" style="width:64px" onchange="majCoefMatiere(${i},this.value)"></td>
+    <td><select onchange="majSurMatiere(${i},this.value)">
+      <option value="20" ${m.sur==20?'selected':''}>20</option>
+      <option value="10" ${m.sur==10?'selected':''}>10</option>
+    </select></td>
+    <td style="white-space:nowrap">
+      <button class="btn btn-ghost btn-sm" ${i===0?'disabled':''} onclick="deplacerMatiere(${i},-1)">▲</button>
+      <button class="btn btn-ghost btn-sm" ${i===DB.matieres.length-1?'disabled':''} onclick="deplacerMatiere(${i},1)">▼</button>
+    </td>
     <td><button class="btn btn-red btn-sm" onclick="supprimerMatiere(${i})">✕</button></td></tr>`).join('');
+  if(tf){
+    const tot=DB.matieres.reduce((a,m)=>a+(+m.coef||0),0);
+    tf.innerHTML=`<tr><td></td><td colspan="2"><strong>Total des coefficients</strong> (${DB.matieres.length} lignes)</td><td colspan="4"><span class="tag">${tot}</span></td></tr>`;
+  }
+}
+function majCoefMatiere(i,val){
+  const m=DB.matieres[i]; if(!m)return;
+  let c=parseInt(val); if(!(c>=1)) c=1; if(c>20) c=20;
+  m.coef=c;
+  renderMatieres();
+  showAl('al-config','✔ Coefficient de « '+m.nom+' » : ×'+c+'. Les moyennes sont recalculées automatiquement.','aOK');
+}
+function majSurMatiere(i,val){
+  const m=DB.matieres[i]; if(!m)return;
+  m.sur=parseInt(val)||20;
+  renderMatieres();
+}
+function deplacerMatiere(i,sens){
+  const j=i+sens;
+  if(j<0||j>=DB.matieres.length)return;
+  const t=DB.matieres[i]; DB.matieres[i]=DB.matieres[j]; DB.matieres[j]=t;
+  renderMatieres();
+}
+function renommerMatiere(i,val){
+  const m=DB.matieres[i]; if(!m)return;
+  const nv=(val||'').trim(), ancien=m.nom;
+  if(!nv||nv===ancien){ renderMatieres(); return; }
+  if(DB.matieres.some((x,k)=>k!==i && x.nom.toLowerCase()===nv.toLowerCase())){
+    showAl('al-config','Une matière porte déjà ce nom.','aERR'); renderMatieres(); return;
+  }
+  // 1) migrer les notes
+  Object.keys(DB.notes||{}).forEach(cid=>{
+    ['T1','T2','T3'].forEach(tri=>{
+      const par=(DB.notes[cid]||{})[tri]; if(!par)return;
+      Object.keys(par).forEach(mat=>{
+        if(par[mat] && Object.prototype.hasOwnProperty.call(par[mat],ancien)){
+          par[mat][nv]=par[mat][ancien]; delete par[mat][ancien];
+        }
+      });
+    });
+  });
+  // 2) migrer les affectations
+  Object.keys(DB.affectations||{}).forEach(cid=>{
+    const a=DB.affectations[cid];
+    if(a && Object.prototype.hasOwnProperty.call(a,ancien)){ a[nv]=a[ancien]; delete a[ancien]; }
+  });
+  // 3) migrer le suivi des saisies (clé "classe|trimestre|matière")
+  Object.keys(DB.suivi||{}).forEach(cle=>{
+    const p=cle.split('|');
+    if(p.length>=3 && p.slice(2).join('|')===ancien){
+      DB.suivi[p[0]+'|'+p[1]+'|'+nv]=DB.suivi[cle]; delete DB.suivi[cle];
+    }
+  });
+  // 4) retirer l'ancien partage cloud (le nouveau est recréé à la prochaine synchro)
+  DB.classes.forEach(c=>{ try{ desabonnerMatiereCloud(c.id,ancien,false); }catch(e){} });
+  m.nom=nv;
+  renderMatieres();
+  if(q('aff-classe') && q('aff-classe').value) renderAffectations();
+  showAl('al-config','✔ « '+ancien+' » renommée en « '+nv+' » — notes et affectations conservées.','aOK');
 }
 function majBlocMatiere(i,val){ if(DB.matieres[i]) DB.matieres[i].bloc=val; }
 
@@ -1062,8 +1133,9 @@ function ajouterProfesseur(){
   if(!nom){showAl('al-profs','Le nom du professeur est requis.','aERR');return;}
   if(DB.professeurs.find(p=>p.nom.toLowerCase()===nom.toLowerCase())){showAl('al-profs','Ce professeur existe déjà.','aERR');return;}
   if(email && DB.professeurs.find(p=>p.email===email)){showAl('al-profs','Cet e-mail est déjà utilisé par un autre professeur.','aERR');return;}
-  DB.professeurs.push({id:nextProfId(),nom,email});
-  q('pr-nom').value='';q('pr-email').value='';
+  const tel=(q('pr-tel')?q('pr-tel').value.trim():'');
+  DB.professeurs.push({id:nextProfId(),nom,email,tel});
+  q('pr-nom').value='';q('pr-email').value='';if(q('pr-tel'))q('pr-tel').value='';
   renderProfesseurs();
   renderAffectations();
   showAl('al-profs','✔ Professeur ajouté.','aOK');
@@ -1101,16 +1173,33 @@ function combosDuProf(profId){
   });
   return res;
 }
+function majNomProf(id,val){
+  const p=DB.professeurs.find(x=>x.id===id); if(!p)return;
+  const nv=(val||'').trim();
+  if(!nv){ showAl('al-profs','Le nom ne peut pas être vide.','aERR'); renderProfesseurs(); return; }
+  if(DB.professeurs.some(x=>x.id!==id && x.nom.toLowerCase()===nv.toLowerCase())){
+    showAl('al-profs','Un professeur porte déjà ce nom.','aERR'); renderProfesseurs(); return;
+  }
+  p.nom=nv;
+  renderProfesseurs();
+  if(q('aff-classe') && q('aff-classe').value) renderAffectations();
+  showAl('al-profs','✔ Nom mis à jour : '+nv+'.','aOK');
+}
+function majTelProf(id,val){
+  const p=DB.professeurs.find(x=>x.id===id); if(p) p.tel=(val||'').trim();
+}
 function renderProfesseurs(){
   q('nb-pr').textContent=DB.professeurs.length+' professeur(s)';
   const tb=q('tb-profs');
-  if(!DB.professeurs.length){tb.innerHTML='<tr><td colspan="4" class="empty">Aucun professeur enregistré.</td></tr>';return;}
+  if(!DB.professeurs.length){tb.innerHTML='<tr><td colspan="5" class="empty">Aucun professeur enregistré.</td></tr>';return;}
+  const esc=v=>String(v||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   tb.innerHTML=DB.professeurs.map(p=>{
     const mats=matieresDuProf(p.id);
     return `<tr>
-    <td><strong>${p.nom}</strong></td>
-    <td><input type="text" value="${p.email||''}" placeholder="—" onchange="majEmailProf('${p.id}',this.value)"></td>
-    <td style="font-size:0.78rem;color:var(--muted)">${mats.length?mats.join(', '):'—'}</td>
+    <td><input type="text" value="${esc(p.nom)}" style="min-width:140px;font-weight:700" onchange="majNomProf('${p.id}',this.value)"></td>
+    <td><input type="text" value="${esc(p.email)}" placeholder="—" onchange="majEmailProf('${p.id}',this.value)"></td>
+    <td><input type="text" value="${esc(p.tel)}" placeholder="—" style="width:110px" onchange="majTelProf('${p.id}',this.value)"></td>
+    <td style="font-size:0.78rem;color:var(--muted)">${mats.length?'<strong>'+mats.length+' classe(s)/matière(s)</strong> : '+mats.join(', '):'—'}</td>
     <td><button class="btn btn-red btn-sm" onclick="supprimerProfesseur('${p.id}')">✕</button></td>
   </tr>`;
   }).join('');
