@@ -225,6 +225,37 @@ tr:hover td{background:#1c2030;}
 .bul3-bas{display:flex;gap:14px;align-items:flex-start;margin-bottom:14px;}
 .bul3-bas>div:first-child{flex:1.4;}
 .bul3-bas>div:last-child{flex:1;}
+
+/* ── Fiche de vérification PP ── */
+.fp{background:#fff;color:#111;border-radius:8px;padding:18px 20px;margin:0 auto 24px;font-family:'DM Sans',sans-serif;border:1px solid #e0d8c0;box-shadow:0 0 60px rgba(184,148,42,0.12);}
+.fp-top{text-align:center;border-bottom:2.5px solid #b8942a;padding-bottom:8px;margin-bottom:10px;}
+.fp-top .l1{font-size:0.68rem;letter-spacing:2px;text-transform:uppercase;color:#666;}
+.fp-top .l2{font-size:0.78rem;color:#444;}
+.fp-top .l3{font-family:'Cormorant Garamond',serif;font-size:1.25rem;font-weight:700;margin:4px 0 2px;}
+.fp-top .l4{font-size:0.78rem;color:#555;}
+.fp-scroll{overflow-x:auto;}
+.fp table{width:100%;border-collapse:collapse;font-size:0.72rem;}
+.fp th,.fp td{border:1px solid #bbb;padding:3px 4px;text-align:center;white-space:nowrap;}
+.fp th{background:#b8942a;color:#fff;font-size:0.64rem;text-transform:uppercase;}
+.fp th.sub{background:#d4b85a;color:#222;}
+.fp th.pp{background:#2d4a6b;}
+.fp td.nom{text-align:left;font-weight:600;}
+.fp td.pond{background:#faf8f2;}
+.fp td.tot{background:#f5f0e0;font-weight:700;}
+.fp td.pp-case{min-width:46px;background:#fff;}
+.fp tr.fp-abandon td{opacity:.5;}
+.fp tr.fp-stat td{background:#eef3f8;font-weight:700;}
+.fp .fp-manque{color:#c0392b;font-weight:700;}
+.fp-note{font-size:0.72rem;color:#444;margin:8px 0;}
+.fp-sign{display:flex;justify-content:space-between;font-size:0.78rem;margin-top:16px;padding:0 30px;}
+@media print{
+  .fp{box-shadow:none!important;border:none!important;border-radius:0!important;padding:0!important;margin:0!important;page-break-after:always;}
+  .fp:last-of-type{page-break-after:auto;}
+  .fp-scroll{overflow:visible!important;}
+  .fp table{font-size:6.5pt;}
+  .fp th,.fp td{padding:2px 2px;}
+  .fp tr{page-break-inside:avoid;}
+}
 @media print{
   @page{ size: A4; margin: 0; }
   #app-header,#app-nav,#save-bar,.no-print,.btn,.card.no-print{display:none!important;}
@@ -557,8 +588,15 @@ tr:hover td{background:#1c2030;}
     <button class="btn btn-gold" onclick="afficherBulletin()">📋 Afficher le bulletin</button>
     <button class="btn btn-blue btn-sm" onclick="tousLesBulletins()">📑 Tous les bulletins de la classe</button>
     <button class="btn btn-blue btn-sm" onclick="afficherBulletinAnnuel()">🎓 Bulletin annuel (T1+T2+T3)</button>
-    <button class="btn btn-green btn-sm" onclick="window.print()">🖨 Imprimer</button>
+    <button class="btn btn-green btn-sm" onclick="imprimerZoneBulletins()">🖨 Imprimer</button>
     <button class="btn btn-green btn-sm" onclick="exporterNotesCSV()">⬇ Exporter les notes (CSV)</button>
+  </div>
+  <div class="card no-print" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border-color:#2d4a6b;">
+    <div style="flex-basis:100%;font-size:0.8rem;color:var(--muted);">✅ <strong style="color:var(--gold)">Vérification par les Professeurs Principaux</strong> avant impression des bulletins : notes, moyennes, notes pondérées, moyenne générale et rang de chaque élève (classe et trimestre choisis ci-dessus).</div>
+    <div class="fg" style="max-width:190px"><label>Ordre des élèves</label><select id="fp-ordre"><option value="liste">Ordre de la liste</option><option value="rang">Par rang (1er → dernier)</option></select></div>
+    <button class="btn btn-gold" onclick="afficherFichePP(false)">📝 Fiche de vérification (cette classe)</button>
+    <button class="btn btn-blue btn-sm" onclick="afficherFichePP(true)">📚 Fiches de toutes les classes</button>
+    <button class="btn btn-green btn-sm" onclick="imprimerZoneBulletins()">🖨 Imprimer la fiche</button>
   </div>
   <div id="zone-bulletins"></div>
 </div>
@@ -644,6 +682,31 @@ tr:hover td{background:#1c2030;}
     </table></div>
     <button class="btn btn-gold mt8" onclick="enregistrerAppel()">💾 Enregistrer l'appel du jour</button>
     <div id="al-appel" class="mt8"></div>
+  </div>
+  <div class="card no-print">
+    <div class="card-head">📤 Importer la liste des absences (cumul par élève)</div>
+    <div class="row">
+      <div class="fg" style="max-width:220px"><label>Classe</label><select id="ai-classe" onchange="renderRecapAbsences()"></select></div>
+      <div class="fg" style="max-width:150px"><label>Trimestre</label><select id="ai-tri" onchange="renderRecapAbsences()"><option value="T1">Trimestre 1</option><option value="T2">Trimestre 2</option><option value="T3">Trimestre 3</option></select></div>
+    </div>
+    <div class="alert aINF" style="font-size:0.76rem;">
+      Une ligne par élève : <code style="color:var(--gold2)">Matricule  Heures_non_justifiées  Heures_justifiées</code> (la 2ᵉ valeur est facultative).<br>
+      On peut aussi écrire le <strong>nom</strong> au lieu du matricule, ou seulement les chiffres dans l'ordre de la liste de classe. Décimales avec point ou virgule.<br>
+      Exemples : <code style="color:var(--gold2)">E0001 4 2</code> &nbsp;·&nbsp; <code style="color:var(--gold2)">OUEDRAOGO Aminata 6</code> &nbsp;·&nbsp; <code style="color:var(--gold2)">3 0</code><br>
+      Astuce : « Pré-remplir » génère la liste de la classe (avec les heures déjà importées), il ne reste qu'à saisir les heures ou à coller celles d'un tableur. Les absences saisies à la main avec « Faire l'appel » s'ajoutent aux heures importées.
+    </div>
+    <textarea id="ai-txt" style="height:170px;resize:vertical;" placeholder="E0001 4 2&#10;E0002 0 0&#10;..."></textarea>
+    <label style="display:flex;gap:8px;align-items:center;font-size:0.8rem;margin-top:8px;"><input type="checkbox" id="ai-remplacer" checked> Remplacer les absences déjà importées pour cette classe et ce trimestre (évite les doublons si on réimporte)</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+      <button class="btn btn-ghost btn-sm" onclick="prefillAbsencesClasse()">📋 Pré-remplir avec la liste de la classe</button>
+      <button class="btn btn-gold" onclick="importerAbsences()">✔ Importer les absences</button>
+    </div>
+    <div id="ai-res" class="mt8"></div>
+    <div class="card-head" style="margin-top:14px;font-size:0.9rem;">Récapitulatif de la classe <small id="ai-recap-titre"></small></div>
+    <div class="tw"><table>
+      <thead><tr><th>Élève</th><th>H. non justifiées</th><th>H. justifiées</th><th>Pénalité assiduité</th></tr></thead>
+      <tbody id="tb-recap-abs"></tbody>
+    </table></div>
   </div>
   <div class="card no-print" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
     <div class="fg" style="max-width:220px"><label>Classe</label><select id="ab-classe" onchange="updateAbEleveOptions();renderHistoriqueAbsences();"></select></div>
@@ -1041,6 +1104,7 @@ function renommerMatiere(i,val){
   // 4) retirer l'ancien partage cloud (le nouveau est recréé à la prochaine synchro)
   DB.classes.forEach(c=>{ try{ desabonnerMatiereCloud(c.id,ancien,false); }catch(e){} });
   m.nom=nv;
+  DB.classes.forEach(c=>marquerNotesSales(c.id,nv));
   renderMatieres();
   if(q('aff-classe') && q('aff-classe').value) renderAffectations();
   showAl('al-config','✔ « '+ancien+' » renommée en « '+nv+' » — notes et affectations conservées.','aOK');
@@ -1099,7 +1163,7 @@ function renderClasses(){
 
 function remplirSelectsClasses(){
   const opts=DB.classes.map(c=>`<option value="${c.id}">${c.nom}</option>`).join('');
-  ['sel-classe-eleves','n-classe','b-classe','st-classe','aff-classe','doc-classe','ap-classe','ab-classe','sc-classe','db-classe'].forEach(id=>{
+  ['sel-classe-eleves','n-classe','b-classe','st-classe','aff-classe','doc-classe','ap-classe','ai-classe','ab-classe','sc-classe','db-classe'].forEach(id=>{
     const el=q(id); if(!el)return;
     const cur=el.value;
     el.innerHTML=opts||'<option value="">Aucune classe</option>';
@@ -1591,6 +1655,7 @@ function initSaisieNotes(){
   afficherNotifProf();
 }
 function refreshGrilleNotes(){
+  grilleModifiee=false;
   const classeId=q('n-classe').value, tri=q('n-tri').value, mat=q('n-mat').value;
   const m=DB.matieres.find(x=>x.nom===mat);
   const eleves=DB.eleves.filter(e=>e.classeId===classeId);
@@ -1605,9 +1670,9 @@ function refreshGrilleNotes(){
     return `<tr>
       <td class="rang">${e.matricule}</td>
       <td><strong>${e.nom}</strong> ${e.prenom}</td>
-      <td><input class="note-inp" id="nd-${i}" type="number" min="0" max="${m.sur}" step="0.25" placeholder="—" value="${nObj&&nObj.devoirs!==null&&nObj.devoirs!==undefined?nObj.devoirs:''}" oninput="this.classList.toggle('filled',this.value!=='')"></td>
-      <td><input class="note-inp" id="nc-${i}" type="number" min="0" max="${m.sur}" step="0.25" placeholder="—" value="${nObj&&nObj.compo!==null&&nObj.compo!==undefined?nObj.compo:''}" oninput="this.classList.toggle('filled',this.value!=='')"></td>
-      <td class="tc"><input class="abs-cb" type="checkbox" id="na-${i}" ${nObj&&nObj.absent?'checked':''} onchange="q('nd-'+${i}).disabled=this.checked;q('nc-'+${i}).disabled=this.checked;"></td>
+      <td><input class="note-inp" id="nd-${i}" type="number" min="0" max="${m.sur}" step="0.25" placeholder="—" value="${nObj&&nObj.devoirs!==null&&nObj.devoirs!==undefined?nObj.devoirs:''}" oninput="this.classList.toggle('filled',this.value!=='');grilleModifiee=true;"></td>
+      <td><input class="note-inp" id="nc-${i}" type="number" min="0" max="${m.sur}" step="0.25" placeholder="—" value="${nObj&&nObj.compo!==null&&nObj.compo!==undefined?nObj.compo:''}" oninput="this.classList.toggle('filled',this.value!=='');grilleModifiee=true;"></td>
+      <td class="tc"><input class="abs-cb" type="checkbox" id="na-${i}" ${nObj&&nObj.absent?'checked':''} onchange="grilleModifiee=true;q('nd-'+${i}).disabled=this.checked;q('nc-'+${i}).disabled=this.checked;"></td>
       <td class="tc">${cur}</td>
     </tr>`;
   }).join('');
@@ -1621,29 +1686,52 @@ function valNote(n){
   if(c!==null)return c;
   return null;
 }
-function enregistrerNotesGrille(){
+function memeNote(a,b){
+  if(!a||!b) return false;
+  const eq=(x,y)=>(x===null||x===undefined)?(y===null||y===undefined):x===y;
+  return eq(a.devoirs,b.devoirs)&&eq(a.compo,b.compo)&&!!a.absent===!!b.absent;
+}
+async function envoyerNotesMaintenant(classeId,mat){
+  if(!dbCap) return null; // mode local : pas de cloud
+  return await pushMatiereShard(classeId,mat);
+}
+async function enregistrerNotesGrille(){
   const classeId=q('n-classe').value, tri=q('n-tri').value, mat=q('n-mat').value;
   const m=DB.matieres.find(x=>x.nom===mat);
   if(!m)return;
   const eleves=DB.eleves.filter(e=>e.classeId===classeId);
   if(!DB.notes[classeId]) DB.notes[classeId]={T1:{},T2:{},T3:{}};
   if(!DB.notes[classeId][tri]) DB.notes[classeId][tri]={};
-  let nb=0;
+  let nb=0, nbModif=0;
   eleves.forEach((e,i)=>{
     if(!DB.notes[classeId][tri][e.matricule]) DB.notes[classeId][tri][e.matricule]={};
     const abs=q('na-'+i)?.checked;
     const rawD=parseFloat(q('nd-'+i)?.value);
     const rawC=parseFloat(q('nc-'+i)?.value);
-    if(abs){ DB.notes[classeId][tri][e.matricule][mat]={devoirs:null,compo:null,absent:true}; nb++; }
+    let nouvelle=null;
+    if(abs){ nouvelle={devoirs:null,compo:null,absent:true}; }
     else if(!isNaN(rawD)||!isNaN(rawC)){
       const d=!isNaN(rawD)?(Math.min(rawD,m.sur)/m.sur)*20:null;
       const c=!isNaN(rawC)?(Math.min(rawC,m.sur)/m.sur)*20:null;
-      DB.notes[classeId][tri][e.matricule][mat]={devoirs:d,compo:c,absent:false}; nb++;
+      nouvelle={devoirs:d,compo:c,absent:false};
+    }
+    if(nouvelle){
+      nb++;
+      if(!memeNote(DB.notes[classeId][tri][e.matricule][mat],nouvelle)){
+        DB.notes[classeId][tri][e.matricule][mat]=nouvelle;
+        marquerNotesSales(classeId,mat,tri,e.matricule);
+        nbModif++;
+      }
     }
   });
-  if(nb>0) enregistrerSuivi(classeId,tri,mat);
-  showFlash(`✔ ${nb} note(s) enregistrée(s) pour « ${mat} ».`);
+  if(nbModif>0) enregistrerSuivi(classeId,tri,mat);
   refreshGrilleNotes();
+  if(nbModif===0){ showFlash(`✔ ${nb} note(s) — aucune modification à envoyer pour « ${mat} ».`); return; }
+  showFlash('⏳ Envoi vers le cloud…');
+  const ok=await envoyerNotesMaintenant(classeId,mat);
+  if(ok===null) showFlash(`✔ ${nb} note(s) enregistrée(s) sur cet appareil (mode local).`);
+  else if(ok) showFlash(`✔ ${nb} note(s) enregistrée(s) ET envoyée(s) au cloud pour « ${mat} ».`);
+  else alert('⚠ Les notes de « '+mat+' » sont enregistrées sur cet appareil mais PAS ENCORE envoyées au cloud (réseau ou droits d\'accès).\n\nNe fermez pas cette page : l\'envoi sera retenté automatiquement. Attendez le message « tout est envoyé » en haut de l\'écran. Si le problème persiste, prévenez le Directeur.');
 }
 function enregistrerSuivi(classeId,tri,mat){
   const cle=classeId+'|'+tri+'|'+mat;
@@ -1666,6 +1754,7 @@ function enregistrerSuivi(classeId,tri,mat){
   }
 }
 function remplirZeroNotes(){
+  grilleModifiee=true;
   const eleves=DB.eleves.filter(e=>e.classeId===q('n-classe').value);
   eleves.forEach((e,i)=>{
     ['nd-','nc-'].forEach(pref=>{
@@ -1703,6 +1792,7 @@ function importerNotesDevoirsCompo(){
     DB.notes[classeId][tri][eleve.matricule][mat]={devoirs:d,compo:c,absent:false};
     nb++;
   });
+  if(nb>0){ eleves.forEach(e=>marquerNotesSales(classeId,mat,tri,e.matricule)); envoyerNotesMaintenant(classeId,mat); }
   showAl('al-import-notes',`✔ ${nb} note(s) importée(s)${ignorees?(' — '+ignorees+' ligne(s) ignorée(s)'):''}.`,'aOK');
   refreshGrilleNotes();
   setTimeout(()=>document.getElementById('ov-import-notes').classList.remove('on'),1800);
@@ -1767,6 +1857,104 @@ function classementClasse(classeId,tri){
   res.sort((a,b)=>b.r.moy-a.r.moy);
   res.forEach((x,i)=>x.rang=i+1);
   return {classement:res, effectif:eleves.length};
+}
+
+
+/* ════════════════════════════════
+   FICHE DE VÉRIFICATION DES NOTES (PP)
+════════════════════════════════ */
+function imprimerZoneBulletins(){
+  const st=document.getElementById('page-size-override');
+  if(st && document.querySelector('#zone-bulletins .fp')) st.textContent='@media print{ @page{ size:A4 landscape; margin:8mm; } }';
+  window.print();
+}
+function ficheClasseHTML(classeId,tri,ordre){
+  const cl=DB.classes.find(c=>c.id===classeId)||{};
+  const eleves=DB.eleves.filter(e=>e.classeId===classeId);
+  const mats=DB.matieres.filter(m=>sansAccents(m.nom)!=='assiduite');
+  if(!eleves.length) return `<div class="fp"><div class="fp-top"><div class="l3">${cl.nom||'—'}</div></div><div class="empty">Aucun élève dans cette classe.</div></div>`;
+  const {classement}=classementClasse(classeId,tri);
+  const rangDe={}; classement.forEach(x=>{ rangDe[x.e.matricule]=x.rang; });
+  let liste=eleves.slice();
+  if(ordre==='rang'){
+    liste.sort((a,b)=>{ const ra=rangDe[a.matricule]||1e9, rb=rangDe[b.matricule]||1e9; return ra-rb; });
+  }
+  const aPenalite=eleves.some(e=>{ const r=moyEleve(classeId,tri,e.matricule); return r&&r.penaliteAssiduite>0; });
+  const fmt=v=>(v===null||v===undefined)?'—':v.toFixed(2);
+
+  const th1=mats.map(m=>`<th colspan="4">${m.nom}<br><span style="font-weight:400">coef ${m.coef}</span></th>`).join('');
+  const th2=mats.map(()=>`<th class="sub">Moy. Dev.</th><th class="sub">Compo.</th><th class="sub">Moy.</th><th class="sub">Pond.</th>`).join('');
+
+  const sommes=mats.map(()=>({s:0,n:0,sd:0,nd:0,sc:0,nc:0}));
+  const corps=liste.map((e,i)=>{
+    const r=moyEleve(classeId,tri,e.matricule);
+    const cellules=mats.map((m,k)=>{
+      const n=DB.notes[classeId]?.[tri]?.[e.matricule]?.[m.nom];
+      if(n&&n.absent) return `<td>ABS</td><td>ABS</td><td>ABS</td><td class="pond">0.00</td>`;
+      const v=n?valNote(n):null;
+      if(v===null) return `<td class="fp-manque">—</td><td class="fp-manque">—</td><td class="fp-manque">—</td><td class="pond fp-manque">—</td>`;
+      const d=(n.devoirs===null||n.devoirs===undefined)?null:n.devoirs;
+      const c=(n.compo===null||n.compo===undefined)?null:n.compo;
+      sommes[k].s+=v; sommes[k].n++;
+      if(d!==null){ sommes[k].sd+=d; sommes[k].nd++; }
+      if(c!==null){ sommes[k].sc+=c; sommes[k].nc++; }
+      return `<td class="${d===null?'fp-manque':''}">${d===null?'—':d.toFixed(2)}</td><td class="${c===null?'fp-manque':''}">${c===null?'—':c.toFixed(2)}</td><td>${v.toFixed(2)}</td><td class="pond">${(v*m.coef).toFixed(2)}</td>`;
+    }).join('');
+    const rg=rangDe[e.matricule];
+    return `<tr class="${e.abandon?'fp-abandon':''}">
+      <td>${i+1}</td>
+      <td class="nom">${e.nom} ${e.prenom}${e.abandon?' (abandon)':''}</td>
+      ${cellules}
+      <td>${r?r.coef:'—'}</td>
+      ${aPenalite?`<td>${r&&r.penaliteAssiduite>0?'−'+r.penaliteAssiduite.toFixed(2):'0'}</td>`:''}
+      <td class="tot">${r?r.pts.toFixed(2):'—'}</td>
+      <td class="tot">${r?r.moy.toFixed(2):'—'}</td>
+      <td class="tot">${rg?rangOrdinal(rg,e.sexe):'—'}</td>
+      <td class="pp-case"></td><td class="pp-case"></td><td class="pp-case"></td>
+    </tr>`;
+  }).join('');
+
+  const nbCol=2+mats.length*4+(aPenalite?1:0)+4+3;
+  const moyMat=mats.map((m,k)=>{
+    const mm=sommes[k].n?sommes[k].s/sommes[k].n:null;
+    const md=sommes[k].nd?sommes[k].sd/sommes[k].nd:null, mc=sommes[k].nc?sommes[k].sc/sommes[k].nc:null;
+    return `<td>${fmt(md)}</td><td>${fmt(mc)}</td><td>${fmt(mm)}</td><td></td>`;
+  }).join('');
+  const saisie=mats.map((m,k)=>{
+    const complet=sommes[k].n>=eleves.length;
+    return `<td colspan="4" class="${complet?'':'fp-manque'}">${sommes[k].n}/${eleves.length}</td>`;
+  }).join('');
+  const moyClasse=classement.length?classement.reduce((s,x)=>s+x.r.moy,0)/classement.length:null;
+  const complets=mats.filter((m,k)=>sommes[k].n<eleves.length).map(m=>m.nom);
+
+  return `<div class="fp">
+    <div class="fp-top">
+      <div class="l1">BURKINA FASO — La Patrie ou la Mort, Nous vaincrons !</div>
+      <div class="l2">${DB.config.etab} — ${DB.config.ville}</div>
+      <div class="l3">FICHE DE VÉRIFICATION DES NOTES — PROFESSEUR PRINCIPAL</div>
+      <div class="l4">Classe : <strong>${cl.nom||'—'}</strong> — ${labelTri(tri)} — Année scolaire ${DB.config.annee} — Effectif : ${eleves.length} — Professeur principal : <strong>${cl.profPrincipal||'________________'}</strong></div>
+    </div>
+    <div class="fp-scroll"><table>
+      <thead>
+        <tr><th rowspan="2">N°</th><th rowspan="2" style="min-width:130px">Nom &amp; Prénom(s)</th>${th1}
+          <th rowspan="2">Total coef.</th>${aPenalite?'<th rowspan="2">Pénal. assid.</th>':''}<th rowspan="2">Total pts</th><th rowspan="2">Moy. générale</th><th rowspan="2">Rang</th>
+          <th class="pp" colspan="3">À remplir par le PP</th></tr>
+        <tr>${th2}<th class="pp">Moy. attendue</th><th class="pp">Rang attendu</th><th class="pp">Conforme ✔/✘</th></tr>
+      </thead>
+      <tbody>${corps}
+        <tr class="fp-stat"><td colspan="2" style="text-align:right">Moyenne de la matière</td>${moyMat}<td colspan="${nbCol-2-mats.length*4}" style="text-align:left">Moyenne de la classe : ${fmt(moyClasse)}</td></tr>
+        <tr class="fp-stat"><td colspan="2" style="text-align:right">Notes saisies</td>${saisie}<td colspan="${nbCol-2-mats.length*4}" style="text-align:left" class="${complets.length?'fp-manque':''}">${complets.length?'⚠ Notes incomplètes : '+complets.join(', '):'✔ Toutes les notes sont saisies'}</td></tr>
+      </tbody>
+    </table></div>
+    <div class="fp-note"><strong>Moy. Dev.</strong> = moyenne des devoirs · <strong>Compo.</strong> = note de composition · <strong>Moy.</strong> = (Moy. Dev. + Compo.) ÷ 2 · <strong>Pond.</strong> = Moy. × coefficient · <strong>Moy. générale</strong> = Total pts ÷ Total coef.${aPenalite?' (après pénalité d\'assiduité)':''} · Le <strong>Rang</strong> est celui qui sera imprimé sur le bulletin. Si tout est conforme, les bulletins peuvent être imprimés ; sinon, corriger la saisie des notes puis réimprimer cette fiche.</div>
+    <div class="fp-sign"><div>Le Professeur Principal<br>${cl.profPrincipal||'________________'}<br><br>Signature : ____________</div><div>Le Directeur / Le Censeur<br><br><br>Visa : ____________</div></div>
+  </div>`;
+}
+function afficherFichePP(toutes){
+  const classeId=q('b-classe').value, tri=q('b-tri').value, ordre=q('fp-ordre').value;
+  const ids=toutes?DB.classes.map(c=>c.id):[classeId];
+  if(!ids.length||!ids[0]){ q('zone-bulletins').innerHTML='<div class="empty">Sélectionnez une classe.</div>'; return; }
+  q('zone-bulletins').innerHTML=ids.map(id=>ficheClasseHTML(id,tri,ordre)).join('');
 }
 
 /* ════════════════════════════════
@@ -2417,14 +2605,14 @@ function genDashboard(){
 }
 async function synchroniserMaintenant(){
   showFlash('🔄 Synchronisation en cours…');
+  for(let i=0;i<20 && cycleEnCours;i++) await new Promise(r=>setTimeout(r,500));
   if(typeof cycleSynchro==='function') await cycleSynchro();
-  showFlash('✔ Synchronisation terminée.');
+  const n=nbEnAttente();
+  if(!dbCap) showFlash('ℹ Mode local : pas de synchronisation cloud.');
+  else if(n===0 && !envoiEnErreur) showFlash('✔ Tout est envoyé au cloud.');
+  else alert('⚠ '+(n||'Des')+' modification(s) de notes ne sont pas encore envoyées au cloud.\nVérifiez la connexion internet et réessayez. Ne fermez pas la page.');
   genDashboard();
 }
-
-/* ════════════════════════════════
-   STATISTIQUES
-════════════════════════════════ */
 function genComparatif(){
   const tri=q('st-tri').value;
   q('cmp-tri-lbl').textContent=labelTri(tri);
@@ -2521,6 +2709,7 @@ function genStats(){
 function initAbsences(){
   if(!q('ap-date').value) q('ap-date').value=new Date().toLocaleDateString('fr-FR');
   renderAppel();
+  renderRecapAbsences();
   updateAbEleveOptions();
   renderHistoriqueAbsences();
 }
@@ -2536,6 +2725,87 @@ function renderAppel(){
     <td class="tc"><input type="number" id="apd-${i}" value="${dureeDefaut}" step="0.5" min="0.5" style="max-width:80px" disabled></td>
     <td class="tc"><select id="aps-${i}" disabled><option value="1">Justifiée</option><option value="0">Non justifiée</option></select></td>
   </tr>`).join('');
+}
+
+/* ── Import des absences (cumul par élève) ── */
+function heuresAbsTri(matricule,tri,justifiee,seulementImportees){
+  return DB.absences.filter(a=>a.matricule===matricule&&a.tri===tri&&!!a.justifiee===justifiee&&(!seulementImportees||a.importee)).reduce((s,a)=>s+(a.duree||1),0);
+}
+function fmtH(h){ return (Math.round(h*100)/100).toString().replace('.',','); }
+function renderRecapAbsences(){
+  const tb=q('tb-recap-abs'); if(!tb) return;
+  const classeId=q('ai-classe').value, tri=q('ai-tri').value;
+  const cl=DB.classes.find(c=>c.id===classeId)||{};
+  const eleves=DB.eleves.filter(e=>e.classeId===classeId);
+  q('ai-recap-titre').textContent=eleves.length?`— ${cl.nom||''} — ${labelTri(tri)}`:'';
+  if(!eleves.length){ tb.innerHTML='<tr><td colspan="4" class="empty">Aucun élève dans cette classe.</td></tr>'; return; }
+  let totNJ=0,totJ=0;
+  const lignes=eleves.map(e=>{
+    const nj=heuresAbsTri(e.matricule,tri,false), j=heuresAbsTri(e.matricule,tri,true);
+    const pen=noteAssiduite(e.matricule,tri).penalite;
+    totNJ+=nj; totJ+=j;
+    return `<tr><td><strong>${e.nom}</strong> ${e.prenom}</td><td class="tc">${fmtH(nj)}</td><td class="tc">${fmtH(j)}</td><td class="tc">${pen>0?'−'+pen.toFixed(2):'0'}</td></tr>`;
+  }).join('');
+  tb.innerHTML=lignes+`<tr style="font-weight:700"><td>Total classe</td><td class="tc">${fmtH(totNJ)}</td><td class="tc">${fmtH(totJ)}</td><td></td></tr>`;
+}
+function prefillAbsencesClasse(){
+  const classeId=q('ai-classe').value, tri=q('ai-tri').value;
+  const eleves=DB.eleves.filter(e=>e.classeId===classeId);
+  if(!eleves.length){ q('ai-res').innerHTML='<div class="alert aERR">Aucun élève dans cette classe.</div>'; return; }
+  q('ai-txt').value=eleves.map(e=>`${e.matricule}\t${e.nom} ${e.prenom}\t${fmtH(heuresAbsTri(e.matricule,tri,false,true))}\t${fmtH(heuresAbsTri(e.matricule,tri,true,true))}`).join('\n');
+}
+function importerAbsences(){
+  const classeId=q('ai-classe').value, tri=q('ai-tri').value;
+  const cl=DB.classes.find(c=>c.id===classeId)||{};
+  const eleves=DB.eleves.filter(e=>e.classeId===classeId);
+  const res=q('ai-res');
+  if(!eleves.length){ res.innerHTML='<div class="alert aERR">Aucun élève dans cette classe.</div>'; return; }
+  const lignes=q('ai-txt').value.split('\n').map(l=>l.trim()).filter(l=>l!=='');
+  if(!lignes.length){ res.innerHTML='<div class="alert aERR">Collez ou saisissez d\'abord la liste des absences.</div>'; return; }
+  const estNombre=t=>/^\d+([.,]\d+)?$/.test(t);
+  const versNombre=t=>parseFloat(t.replace(',','.'));
+  const parEleve={}, ignorees=[];
+  lignes.forEach((l,idx)=>{
+    const tokens=l.split(/[;\t|]+|\s+/).filter(t=>t!=='');
+    let eleve=null, reste=tokens.slice();
+    const parMat=eleves.find(e=>e.matricule.toLowerCase()===(tokens[0]||'').toLowerCase());
+    if(parMat){ eleve=parMat; reste=tokens.slice(1); }
+    const nums=[];
+    while(reste.length && nums.length<2 && estNombre(reste[reste.length-1])) nums.unshift(reste.pop());
+    if(!eleve){
+      if(reste.length===0){ eleve=eleves[idx]||null; }
+      else{
+        const cible=cleNom(reste.join(' '));
+        const cands=eleves.filter(e=>{
+          const f1=cleNom(e.nom+' '+e.prenom), f2=cleNom(e.prenom+' '+e.nom);
+          return f1===cible||f2===cible||f1.startsWith(cible)||f2.startsWith(cible)||cible.startsWith(f1);
+        });
+        if(cands.length===1) eleve=cands[0];
+      }
+    }
+    if(!eleve){ ignorees.push(l+'  → élève non reconnu'); return; }
+    if(!nums.length){ ignorees.push(l+'  → aucune heure indiquée'); return; }
+    parEleve[eleve.matricule]={nj:versNombre(nums[0]), j:nums[1]!==undefined?versNombre(nums[1]):0};
+  });
+  const ids=Object.keys(parEleve);
+  if(!ids.length){
+    res.innerHTML='<div class="alert aERR">Aucune ligne exploitable.'+(ignorees.length?'<br><small>'+ignorees.slice(0,5).join('<br>')+'</small>':'')+'</div>';
+    return;
+  }
+  if(q('ai-remplacer').checked){
+    DB.absences=DB.absences.filter(a=>!(a.classeId===classeId && a.tri===tri && a.importee));
+  }
+  const dateImport=new Date().toLocaleDateString('fr-FR');
+  let totNJ=0, totJ=0;
+  ids.forEach(mat=>{
+    const v=parEleve[mat];
+    if(v.nj>0){ DB.absences.push({id:nextAbsId(),matricule:mat,classeId,tri,date:'Cumul importé le '+dateImport,duree:v.nj,justifiee:false,importee:true}); totNJ+=v.nj; }
+    if(v.j>0){ DB.absences.push({id:nextAbsId(),matricule:mat,classeId,tri,date:'Cumul importé le '+dateImport,duree:v.j,justifiee:true,importee:true}); totJ+=v.j; }
+  });
+  res.innerHTML=`<div class="alert aOK">✔ ${ids.length} élève(s) de ${cl.nom||'la classe'} importé(s) pour le ${labelTri(tri)} — ${fmtH(totNJ)} h non justifiées, ${fmtH(totJ)} h justifiées.`
+    +(ignorees.length?`</div><div class="alert aERR">⚠ ${ignorees.length} ligne(s) ignorée(s) :<br><small>${ignorees.slice(0,8).join('<br>')}${ignorees.length>8?'<br>…':''}</small>`:'')+'</div>';
+  renderRecapAbsences();
+  if(q('ab-eleve').value) renderHistoriqueAbsences();
 }
 function nextAbsId(){
   if(!DB.absences.length)return'ABS1';
@@ -2673,7 +2943,7 @@ function ouvrirFicheEleve(matricule){
   const e=DB.eleves.find(x=>x.matricule===matricule); if(!e)return;
   const cl=DB.classes.find(c=>c.id===e.classeId)||{};
   const moyennes=['T1','T2','T3'].map(t=>{const r=moyEleve(e.classeId,t,matricule);return t+' : '+(r?r.moy.toFixed(2)+'/20':'—');}).join(' &nbsp;|&nbsp; ');
-  const nbAbs=DB.absences.filter(a=>a.matricule===matricule).length;
+  const nbAbs=DB.absences.filter(a=>a.matricule===matricule).reduce((s,a)=>s+(a.duree||1),0);
   const sanctionsEnCours=DB.penalites.filter(p=>p.matricule===matricule&&!p.reglee).length;
   const verse=DB.paiements.filter(p=>p.matricule===matricule).reduce((s,p)=>s+p.montant,0);
   const reliquat=(cl.fraisAnnuel||0)-verse;
@@ -2681,7 +2951,7 @@ function ouvrirFicheEleve(matricule){
     <div style="font-size:0.9rem;line-height:1.9;">
       <strong>${e.nom} ${e.prenom}</strong> — ${cl.nom||'—'} (${e.matricule})<br>
       <span style="color:var(--muted);font-size:0.8rem">Moyennes : ${moyennes}</span><br>
-      <span style="color:var(--muted);font-size:0.8rem">Absences : ${nbAbs} · Sanctions en cours : ${sanctionsEnCours}</span><br>
+      <span style="color:var(--muted);font-size:0.8rem">Absences : ${fmtH(nbAbs)} h · Sanctions en cours : ${sanctionsEnCours}</span><br>
       <span style="color:var(--muted);font-size:0.8rem">Scolarité — reliquat : ${reliquat.toLocaleString('fr-FR')} F</span>
     </div>
     <button class="btn btn-ghost btn-sm mt8" onclick="q('rech-results').classList.remove('on')">Fermer</button>`;
@@ -2712,7 +2982,9 @@ function chargerFichier(inp){
     try{
       const data=JSON.parse(e.target.result);
       if(!data.config||!data.matieres||!data.classes||!data.eleves||!data.notes) throw new Error('Format invalide');
+      if(dbCap && !confirm('La synchronisation cloud est active.\n\nCharger ce fichier va ENVOYER ses notes vers le cloud et peut écraser des notes plus récentes saisies par les professeurs.\n\nContinuer ?')) return;
       Object.assign(DB,data);
+      toutMarquerSale();
       resyncUI();
       setSaveStatus('✔ Fichier chargé : '+file.name,'ok');
       showFlash('✔ Données chargées avec succès.');
@@ -2738,8 +3010,9 @@ function chargerLocal(){
     const raw=localStorage.getItem('gestion_scolaire_kou_backup');
     if(!raw){ alert('Aucune sauvegarde rapide trouvée.'); return; }
     const date=localStorage.getItem('gestion_scolaire_kou_backup_date')||'date inconnue';
-    if(!confirm('Charger la sauvegarde du '+date+' ?\n\nLes données actuelles seront remplacées.'))return;
+    if(!confirm('Charger la sauvegarde du '+date+' ?\n\nLes données actuelles seront remplacées.'+(dbCap?'\n\nATTENTION : la synchronisation est active, ces anciennes notes seront renvoyées vers le cloud et peuvent écraser des notes plus récentes.':'')))return;
     Object.assign(DB,JSON.parse(raw));
+    toutMarquerSale();
     resyncUI();
     setSaveStatus('🔄 Restauré depuis : '+date,'ok');
     showFlash('🔄 Sauvegarde rapide restaurée.');
@@ -2788,6 +3061,36 @@ const shardCache={};      // dernière valeur poussée/reçue par clé, pour év
 const subscribedClasses=new Set();
 const classeUnsubs={};    // { classeId: {eleves:fn} }
 const subscribedMatieres=new Set(); // clés "classeId::matiereSlug"
+// Notes saisies sur cet appareil et pas encore confirmées par le cloud : {cle:{all,keys:Set("T1|matricule")}}
+const notesSales={};
+const partagesCharges=new Set(); // partages (absences, pénalités…) réellement lus depuis le cloud : on ne les réécrit qu'ensuite
+let envoiEnErreur=false, cycleEnCours=false, grilleModifiee=false;
+function marquerNotesSales(classeId,mat,tri,matricule){
+  const cle=classeId+'::'+matiereSlug(mat);
+  const d=notesSales[cle]||(notesSales[cle]={all:false,keys:new Set()});
+  if(tri&&matricule) d.keys.add(tri+'|'+matricule); else d.all=true;
+}
+function toutMarquerSale(){ DB.classes.forEach(c=>DB.matieres.forEach(m=>marquerNotesSales(c.id,m.nom))); }
+function nbEnAttente(){
+  let n=0;
+  Object.keys(notesSales).forEach(cle=>{
+    const [cid,slug]=cle.split('::');
+    if(DB.classes.some(c=>c.id===cid) && DB.matieres.some(m=>matiereSlug(m.nom)===slug)){
+      const d=notesSales[cle]; n+= d.all?1:d.keys.size;
+    }
+  });
+  return n;
+}
+function signalerErreurEnvoi(e){
+  envoiEnErreur=true;
+  setSaveStatus('✗ Envoi vers le cloud impossible (réseau ou droits). Vos notes restent sur cet appareil et seront renvoyées automatiquement : ne fermez pas la page.','err');
+}
+function signalerEnvoiRetabli(){
+  if(envoiEnErreur && nbEnAttente()===0){ envoiEnErreur=false; setSaveStatus('☁ Synchronisation rétablie — tout est envoyé.','ok'); }
+}
+window.addEventListener('beforeunload',function(e){
+  if(nbEnAttente()>0){ e.preventDefault(); e.returnValue='Des notes ne sont pas encore envoyées au cloud.'; return e.returnValue; }
+});
 const matiereUnsubs={};   // { "classeId::matiereSlug": fn }
 let metaUnsub=null;
 
@@ -2833,23 +3136,18 @@ function appliquerMeta(d){
   });
 }
 async function pushShard(key,payload){
-  if(!dbCap) return;
+  if(!dbCap) return false;
   const str=JSON.stringify(payload);
-  if(shardCache[key]===str) return;
-  try{ await dbCap.doc(key).set(payload); shardCache[key]=str; }catch(e){ /* on retentera au prochain cycle */ }
-}
-async function pushShardMerge(key,payload){
-  if(!dbCap) return;
-  const str=JSON.stringify(payload);
-  if(shardCache[key]===str) return;
-  try{ await dbCap.doc(key).set(payload,{merge:true}); shardCache[key]=str; }catch(e){ /* on retentera au prochain cycle */ }
+  if(shardCache[key]===str) return true;
+  try{ await dbCap.doc(key).set(payload); shardCache[key]=str; signalerEnvoiRetabli(); return true; }
+  catch(e){ signalerErreurEnvoi(e); return false; }
 }
 function refreshAllViews(){
   remplirSelectsClasses();
   if(q('p-classes').classList.contains('on')) renderClasses();
   if(q('p-profs').classList.contains('on')){ renderProfesseurs(); if(q('aff-classe').value) renderAffectations(); }
   if(q('p-eleves').classList.contains('on')) renderEleves();
-  if(q('p-notes').classList.contains('on')) refreshGrilleNotes();
+  if(q('p-notes').classList.contains('on') && !grilleModifiee) refreshGrilleNotes();
   if(q('p-documents').classList.contains('on')) renderPenalites();
   if(q('p-absences').classList.contains('on')){ renderAppel(); renderHistoriqueAbsences(); }
   if(q('p-scolarite').classList.contains('on')){ renderScolarite(); renderScolariteClasses(); }
@@ -2883,7 +3181,8 @@ function desabonnerMatiereCloud(classeId,matiereNom,sansSuppr){
   }
 }
 async function ensureClasseSync(classeId){
-  if(!dbCap || subscribedClasses.has(classeId)) return;
+  if(!dbCap) return false;
+  if(subscribedClasses.has(classeId)) return true;
   subscribedClasses.add(classeId);
   const refE=dbCap.doc('school_eleves/'+classeId);
   try{
@@ -2892,10 +3191,16 @@ async function ensureClasseSync(classeId){
       const liste=snapE.data().liste||[];
       DB.eleves=DB.eleves.filter(e=>e.classeId!==classeId).concat(liste);
       shardCache['school_eleves/'+classeId]=JSON.stringify(snapE.data());
+    } else if(snapE.metadata && snapE.metadata.fromCache){
+      throw new Error('lecture incertaine (hors ligne)');
     } else {
       await pushShard('school_eleves/'+classeId, {liste:DB.eleves.filter(e=>e.classeId===classeId)});
     }
-  }catch(e){}
+  }catch(e){
+    // lecture impossible : on ne marque rien comme synchronisé et on ne pousse RIEN (sinon on écraserait le cloud avec une liste vide)
+    subscribedClasses.delete(classeId);
+    return false;
+  }
   classeUnsubs[classeId]={
     eleves: refE.onSnapshot(snap=>{
       if(!snap.exists) return;
@@ -2908,35 +3213,62 @@ async function ensureClasseSync(classeId){
     }, ()=>{})
   };
   refreshAllViews();
+  return true;
 }
-function buildMatierePayload(classeId,matiereNom){
+function buildMatierePayload(classeId,matiereNom,keys){
   const payload={nom:matiereNom, T1:{}, T2:{}, T3:{}};
   const eleves=DB.eleves.filter(e=>e.classeId===classeId);
   ['T1','T2','T3'].forEach(tri=>{
     eleves.forEach(e=>{
+      if(keys && !keys.has(tri+'|'+e.matricule)) return;
       const n=((((DB.notes[classeId]||{})[tri])||{})[e.matricule]||{})[matiereNom];
       if(n!==undefined) payload[tri][e.matricule]=n;
     });
   });
   return payload;
 }
-async function pushMatiereShard(classeId,matiereNom){
-  const slug=matiereSlug(matiereNom);
-  await pushShardMerge('school_notes/'+classeId+'/matieres/'+slug, buildMatierePayload(classeId,matiereNom));
+function payloadVide(p){ return !['T1','T2','T3'].some(t=>Object.keys(p[t]||{}).length); }
+// Envoie au cloud UNIQUEMENT les notes modifiées sur cet appareil (fusion champ par champ). Renvoie true si confirmé par le cloud.
+async function pushMatiereShard(classeId,matiereNom,force){
+  if(!dbCap) return false;
+  const slug=matiereSlug(matiereNom), cle=classeId+'::'+slug;
+  let d=notesSales[cle];
+  if(force) d={all:true,keys:new Set()};
+  if(!d) return true;
+  if(!force) delete notesSales[cle];
+  const payload=buildMatierePayload(classeId,matiereNom,d.all?null:d.keys);
+  if(payloadVide(payload)){ if(force) return true; signalerEnvoiRetabli(); return true; }
+  const rendre=()=>{
+    if(force) return;
+    const cur=notesSales[cle]||(notesSales[cle]={all:false,keys:new Set()});
+    if(d.all) cur.all=true; d.keys.forEach(k=>cur.keys.add(k));
+  };
+  try{
+    const ecriture=dbCap.doc('school_notes/'+classeId+'/matieres/'+slug).set(payload,{merge:true});
+    const delai=new Promise((_,rej)=>setTimeout(()=>rej(new Error('délai dépassé')),8000));
+    await Promise.race([ecriture,delai]);
+    signalerEnvoiRetabli();
+    return true;
+  }catch(e){
+    rendre(); signalerErreurEnvoi(e); return false;
+  }
 }
 async function ensureClasseMatiereSync(classeId,matiereNom){
-  if(!dbCap) return;
+  if(!dbCap) return false;
   const slug=matiereSlug(matiereNom);
   const cle=classeId+'::'+slug;
-  if(subscribedMatieres.has(cle)) return;
+  if(subscribedMatieres.has(cle)) return true;
   subscribedMatieres.add(cle);
   const key='school_notes/'+classeId+'/matieres/'+slug;
   const ref=dbCap.doc(key);
   const appliquer=(d)=>{
     if(!DB.notes[classeId]) DB.notes[classeId]={T1:{},T2:{},T3:{}};
+    const sales=notesSales[cle];
     ['T1','T2','T3'].forEach(tri=>{
       if(!DB.notes[classeId][tri]) DB.notes[classeId][tri]={};
       Object.entries(d[tri]||{}).forEach(([matricule,val])=>{
+        // une note saisie ici et pas encore envoyée n'est jamais écrasée par une version plus ancienne du cloud
+        if(sales && (sales.all || sales.keys.has(tri+'|'+matricule))) return;
         if(!DB.notes[classeId][tri][matricule]) DB.notes[classeId][tri][matricule]={};
         DB.notes[classeId][tri][matricule][matiereNom]=val;
       });
@@ -2947,10 +3279,15 @@ async function ensureClasseMatiereSync(classeId,matiereNom){
     if(snap.exists && snap.data()){
       appliquer(snap.data());
       shardCache[key]=JSON.stringify(snap.data());
+    } else if(snap.metadata && snap.metadata.fromCache){
+      throw new Error('lecture incertaine (hors ligne)');
     } else {
-      await pushMatiereShard(classeId,matiereNom);
+      await pushMatiereShard(classeId,matiereNom,true);
     }
-  }catch(e){}
+  }catch(e){
+    subscribedMatieres.delete(cle); // on réessaiera au prochain cycle ; rien n'est poussé
+    return false;
+  }
   matiereUnsubs[cle]=ref.onSnapshot(snap=>{
     if(!snap.exists) return;
     const str=JSON.stringify(snap.data());
@@ -2960,6 +3297,7 @@ async function ensureClasseMatiereSync(classeId,matiereNom){
     refreshAllViews();
     setSaveStatus('☁ Notes de '+matiereNom+' mises à jour','ok');
   }, ()=>{});
+  return true;
 }
 function traduireErreurAuth(code){
   const map={
@@ -3081,8 +3419,8 @@ function creerAdaptateurFirestore(){
       doc(path){
         const ref=fdb.doc(path);
         return {
-          get:()=>ref.get(),
-          set:(data)=>ref.set(data),
+          get:(opts)=>opts?ref.get(opts):ref.get(),
+          set:(data,opts)=>opts?ref.set(data,opts):ref.set(data),
           onSnapshot:(next,error)=>ref.onSnapshot(next,error),
           delete:()=>ref.delete()
         };
@@ -3132,15 +3470,18 @@ async function initCloud(){
         if(snap.exists && snap.data()){
           DB[nom]=snap.data().liste||[];
           shardCache['school/'+nom]=JSON.stringify(snap.data());
+          partagesCharges.add(nom);
           refreshAllViews();
-        } else {
+        } else if(!(snap.metadata && snap.metadata.fromCache)){
           pushShard('school/'+nom, {liste:DB[nom]});
+          partagesCharges.add(nom);
         }
         ref.onSnapshot(snap2=>{
           if(!snap2.exists) return;
           const str=JSON.stringify(snap2.data());
           if(shardCache['school/'+nom]===str) return;
           shardCache['school/'+nom]=str;
+          partagesCharges.add(nom);
           DB[nom]=snap2.data().liste||[];
           refreshAllViews();
           setSaveStatus('☁ '+nom+' mis à jour depuis un autre appareil','ok');
@@ -3154,8 +3495,10 @@ async function initCloud(){
       if(snapS.exists && snapS.data()){
         DB.suivi=snapS.data().data||{};
         shardCache['school/suivi']=JSON.stringify(snapS.data());
-      } else {
+        partagesCharges.add('suivi');
+      } else if(!(snapS.metadata && snapS.metadata.fromCache)){
         await pushShard('school/suivi', {data:DB.suivi});
+        partagesCharges.add('suivi');
       }
     }catch(e){}
     refSuivi.onSnapshot(snap=>{
@@ -3163,6 +3506,7 @@ async function initCloud(){
       const str=JSON.stringify(snap.data());
       if(shardCache['school/suivi']===str) return;
       shardCache['school/suivi']=str;
+      partagesCharges.add('suivi');
       DB.suivi=snap.data().data||{};
       refreshAllViews();
     }, ()=>{});
@@ -3175,21 +3519,28 @@ async function initCloud(){
   }catch(e){ setSaveStatus('✗ Erreur de synchronisation cloud','err'); return false; }
 }
 async function cycleSynchro(){
-  if(!dbCap) return;
-  await pushShard('school/meta', metaPayload());
-  await pushShard('school/emails_autorises', emailsAutorisesPayload());
-  for(const c of DB.classes){
-    await ensureClasseSync(c.id);
-    await pushShard('school_eleves/'+c.id, {liste:DB.eleves.filter(e=>e.classeId===c.id)});
-    for(const m of DB.matieres){
-      await ensureClasseMatiereSync(c.id, m.nom);
-      await pushMatiereShard(c.id, m.nom);
+  if(!dbCap || cycleEnCours) return;
+  cycleEnCours=true;
+  try{
+    await pushShard('school/meta', metaPayload());
+    await pushShard('school/emails_autorises', emailsAutorisesPayload());
+    let reseauOK=true;
+    for(const c of DB.classes){
+      if(!reseauOK) break;
+      if(!(await ensureClasseSync(c.id))){ reseauOK=false; break; }
+      await pushShard('school_eleves/'+c.id, {liste:DB.eleves.filter(e=>e.classeId===c.id)});
+      for(const m of DB.matieres){
+        if(!(await ensureClasseMatiereSync(c.id, m.nom))){ reseauOK=false; break; }
+        await pushMatiereShard(c.id, m.nom);
+      }
     }
-  }
-  await pushShard('school/penalites', {liste:DB.penalites});
-  await pushShard('school/absences', {liste:DB.absences});
-  await pushShard('school/paiements', {liste:DB.paiements});
-  await pushShard('school/suivi', {data:DB.suivi});
+    // on ne réécrit un partage que s'il a d'abord été lu depuis le cloud (sinon une liste vide écraserait les vraies données)
+    if(partagesCharges.has('penalites')) await pushShard('school/penalites', {liste:DB.penalites});
+    if(partagesCharges.has('absences'))  await pushShard('school/absences', {liste:DB.absences});
+    if(partagesCharges.has('paiements')) await pushShard('school/paiements', {liste:DB.paiements});
+    if(partagesCharges.has('suivi'))     await pushShard('school/suivi', {data:DB.suivi});
+    signalerEnvoiRetabli();
+  } finally { cycleEnCours=false; }
 }
 
 setInterval(()=>{
@@ -3231,6 +3582,7 @@ async function repliLocalSiNecessaire(){
         setTimeout(()=>{
           if(confirm('Une sauvegarde du '+date+' a été trouvée ('+saved.eleves.length+' élève(s)).\n\nVoulez-vous la restaurer ?')){
             Object.assign(DB,saved);
+            toutMarquerSale();
             resyncUI();
             setSaveStatus('🔄 Restauré depuis : '+date,'ok');
             showFlash('🔄 Données restaurées automatiquement.');
